@@ -40,3 +40,35 @@ label {display: grid; gap: .25rem; margin-block: .4rem;}
   .mast {padding-block: 1.3rem;}
   .strips, .cards {grid-template-columns: 1fr;}
 }
+
+/* 同题对读：目录与详情都守在 393px 边界内，窄屏两张卡纵向自适应。 */
+#compareNav {margin-top: .7rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;}
+#compareNav .controls {margin-block: 0;}
+.compare-list {list-style: none; padding: 0; display: grid; gap: .65rem;}
+.compare-group {min-width: 0; overflow-wrap: anywhere;}
+.compare-titles {list-style: none; padding: 0; margin-top: .35rem; display: grid; gap: .2rem;}
+.compare-titles li {min-width: 0;}
+.compare-panel {max-width: 46rem;}
+.compare-detail {min-width: 0;}
+.compare-note {margin-block: .6rem; padding: .7rem .85rem; border-left: 4px solid var(--rust);
+  background: var(--paper); border-radius: 0 .3rem .3rem 0; overflow-wrap: anywhere;}
+.compare-pair {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem;
+  align-items: start; margin-block: .65rem;}
+.compare-card {padding: .85rem; border: 1px solid var(--line); border-radius: .4rem;
+  background: var(--paper); min-width: 0; overflow-wrap: anywhere;}
+.compare-card h3 {margin-top: .2rem;}
+.compare-area {font-size: .92rem;}
+.compare-story {margin-top: .45rem;}
+.compare-figure {margin: .55rem 0 .2rem; min-width: 0;}
+.compare-card img {display: block; width: 100%; height: auto; aspect-ratio: 20/13;
+  background: #ede2cb; border-radius: .25rem;}
+.compare-text-only {margin-block: .55rem; padding: .55rem .7rem; border: 1px dashed var(--line);
+  border-radius: .3rem; background: #f7f0e2;}
+.pair-pickers {display: grid; gap: .4rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);}
+.pair-sides {list-style: none; padding: 0; margin-top: .35rem;}
+.pair-sides li {padding-block: .2rem; min-width: 0;}
+.pair-row.broken {border-color: #c98a72; background: #fdf3ee; border-radius: .35rem; padding: .55rem .7rem;}
+@media (max-width: 660px) {
+  .compare-pair {grid-template-columns: minmax(0, 1fr);}
+  .pair-pickers {grid-template-columns: minmax(0, 1fr);}
+}

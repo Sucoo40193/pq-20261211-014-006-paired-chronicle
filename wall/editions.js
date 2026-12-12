@@ -5,11 +5,19 @@ import {collect} from '../curation/contribute.js';
 import {listIntake, inspectIntake} from '../curation/register.js';
 import {contrast, readiness} from '../curation/preview.js';
 import {arrange, known, release, listOf, requireRule, canFetchArtwork} from '../curation/rules.js';
+import {arrangeGroups, freezeGroups, compareDirectory, compareDetail, seedCompareGroups} from '../curation/compare.js';
 
 const decode = row => row === undefined ? null : JSON.parse(row.value);
 const setup = Object.fromEntries(areas.map(section => [section.id, []]));
-const first = {revision: 0, slots: setup};
+const first = {revision: 0, slots: setup, groups: []};
 const examplesById = new Map(examples.map(item => [item.id, {...item, artwork: artKey(item.id)}]));
+
+/* 签发记录时把工作稿对读组随刊定格；失配/越权会在这里拦截签发。 */
+function issueRecord(state, posts, name, version, at) {
+  const record = release(state, posts, name, version, at);
+  record.groups = freezeGroups(state, posts);
+  return record;
+}
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -48,12 +56,17 @@ export function editions(path, clock = () => new Date()) {
   }
 
   function bootstrap() {
+    // 工作稿从空对读组起步；初刊里的演示对读组作为「已签发快照」直接定格，
+    // 不进入工作稿，因此后续任意单段排版都不会被历史样例意外拦截。
     const state = {
       revision: 0,
       slots: {stands: [{id: 'north-gate', mode: 'image'}], loop: [{id: 'rounds', mode: 'image'}],
         lights: [{id: 'dusk', mode: 'image'}]},
+      groups: [],
     };
+    const seedState = {...state, groups: seedCompareGroups};
     const seed = release(state, examplesById, '初刊 · 走进体育场', 1, '2026-12-11T00:00:00.000Z');
+    seed.groups = freezeGroups(seedState, examplesById);
     insert.run(1, seed.from, JSON.stringify(seed));
     stage.run(JSON.stringify(state));
   }
@@ -70,7 +83,7 @@ export function editions(path, clock = () => new Date()) {
   function draft() {
     const state = decode(staging.get()) ?? first;
     const published = decode(current.get());
-    return {...state, latest: listOf(published), areas};
+    return {...state, groups: state.groups ?? [], latest: listOf(published), areas};
   }
 
   function catalogue(id) {
@@ -106,12 +119,14 @@ export function editions(path, clock = () => new Date()) {
         db.exec('COMMIT');
         return {...decode(already), replay: true};
       }
-      const state = decode(staging.get()) ?? first;
+      const stored = decode(staging.get()) ?? first;
+      const state = {...stored, groups: stored.groups ?? []};
       requireRule(state.revision === input.revision, 'stale_draft', '工作稿已改变，请刷新', 409,
         {revision: state.revision});
       let next = state;
       let offered = null;
       let letter = null;
+      let group = null;
       const posts = allPosts();
       if (action === 'layout') {
         next = arrange(state, posts, input.area, input.picks);
@@ -121,14 +136,19 @@ export function editions(path, clock = () => new Date()) {
         receive.run(letter.id, letter.area, JSON.stringify(letter));
         next = {...state, revision: state.revision + 1};
         stage.run(JSON.stringify(next));
+      } else if (['compare', 'pair', 'compare-group', 'group'].includes(action)) {
+        next = arrangeGroups(state, posts, input);
+        group = input.op === 'remove' ? {id: input.id} : next.groups[next.groups.length - 1] ?? null;
+        stage.run(JSON.stringify(next));
       } else {
         requireRule(action === 'publish', 'unknown_action', '未知办理入口', 404);
         const past = decode(current.get());
         requireRule(past.from !== state.revision, 'already_published', '这个工作版已经签发');
-        offered = release(state, posts, input.name, past.version + 1, clock().toISOString());
+        offered = issueRecord(state, posts, input.name, past.version + 1, clock().toISOString());
         insert.run(offered.version, offered.from, JSON.stringify(offered));
       }
-      const output = {revision: next.revision, volume: offered ? listOf(offered) : null, letter: letter?.id ?? null};
+      const output = {revision: next.revision, volume: offered ? listOf(offered) : null,
+        letter: letter?.id ?? null, group: group?.id ?? null};
       save.run(key, canonicalInput, JSON.stringify(output));
       db.exec('COMMIT');
       return {...output, replay: false};
@@ -144,6 +164,8 @@ export function editions(path, clock = () => new Date()) {
   }
 
   return {draft, catalogue, volume, bibliography, artwork, proof, commit,
+    compares: version => compareDirectory(volume(version)),
+    compare: (version, id) => compareDetail(volume(version), id),
     intake: query => listIntake(allPosts(), draft(), query),
     letter: (area, key) => inspectIntake(allPosts(), draft(), area, key),
     close: () => db.close()};

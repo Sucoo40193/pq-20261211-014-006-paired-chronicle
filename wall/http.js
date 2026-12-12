@@ -70,6 +70,20 @@ function read(url, ledger, request, response) {
       'cache-control': 'no-store',
     });
   }
+  const compareIndex = [
+    path.match(/^\/api\/volumes\/(\d+)\/compares$/u),
+    path.match(/^\/api\/volumes\/(\d+)\/compare$/u),
+    path.match(/^\/api\/compares\/(\d+)$/u),
+    path.match(/^\/api\/compare\/(\d+)$/u),
+  ].find(Boolean);
+  if (compareIndex) return json(response, 200, ledger.compares(Number(compareIndex[1])));
+  const compareItem = [
+    path.match(/^\/api\/volumes\/(\d+)\/compares\/([\w-]+)$/u),
+    path.match(/^\/api\/volumes\/(\d+)\/compare\/([\w-]+)$/u),
+    path.match(/^\/api\/compares\/(\d+)\/([\w-]+)$/u),
+    path.match(/^\/api\/compare\/(\d+)\/([\w-]+)$/u),
+  ].find(Boolean);
+  if (compareItem) return json(response, 200, ledger.compare(Number(compareItem[1]), compareItem[2]));
   const tray = path.match(/^\/api\/draft\/([a-z]+)$/u);
   if (tray) return json(response, 200, ledger.catalogue(tray[1]));
   const image = path.match(/^\/api\/art\/([a-z-]+-[a-f0-9]{12})\/(tile|detail)\.png$/u);
@@ -89,7 +103,7 @@ export function showroom(ledger, directory) {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
       if (request.method === 'POST') {
-        const edit = path.match(/^\/api\/draft\/(layout|publish|contribute)$/u);
+        const edit = path.match(/^\/api\/draft\/(layout|publish|contribute|compare|pair|compare-group|group)$/u);
         requireRule(edit, 'not_found', '没有这个办理入口', 404);
         const result = ledger.commit(edit[1], request.headers['x-edit'], await payload(request));
         return json(response, result.replay ? 200 : 201, result);

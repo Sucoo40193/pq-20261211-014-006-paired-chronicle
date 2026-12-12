@@ -22,15 +22,32 @@ export async function curator(host, options) {
   let draft = top;
   let pickedArea = top.areas[0].id;
   let currentTray;
+  let proofReady = true;
+  let brokenGroupCount = 0;
+
+  async function refreshProof() {
+    try {
+      const proof = await request('proof', {signal: options.signal});
+      if (options.signal.aborted) return;
+      brokenGroupCount = (proof.groups ?? []).filter(group => group.state === 'broken').length;
+      proofReady = proof.ready;
+    } catch (error) {
+      if (error.name !== 'AbortError' && !options.signal.aborted) proofReady = true;
+    }
+  }
 
   function status() {
     version.textContent = '工作稿 ' + revision + ' · 最近第 ' + draft.latest.version + ' 刊';
     const missing = draft.areas.filter(item => !draft.slots[item.id].length).map(item => item.title);
     const control = element('button', {type: 'submit', 'data-publish': true}, '签发展刊');
-    control.disabled = missing.length > 0 || draft.latest.from === revision;
+    control.disabled = missing.length > 0 || draft.latest.from === revision || proofReady === false;
     const name = element('input', {name: 'name', maxlength: 56, required: true});
-    publishHost.replaceChildren(box(heading(3, '发布展刊'),
-      p(missing.length ? '待选明信片的展段 · ' + missing.join('、') : '每个展段已有选卡。'),
+    const hints = [p(missing.length ? '待选明信片的展段 · ' + missing.join('、') : '每个展段已有选卡。')];
+    if (proofReady === false) {
+      hints.push(p('有 ' + brokenGroupCount + ' 个失配对读组：待发稿核对会标出失配组，修复或删除前签发被拦截。',
+        {class: 'error', 'data-broken-publish': true}));
+    }
+    publishHost.replaceChildren(box(heading(3, '发布展刊'), ...hints,
       form(data => send('publish', {name: data.get('name')}), element('label', {}, '新刊名称', name), actions(control))));
   }
 
@@ -39,8 +56,19 @@ export async function curator(host, options) {
       revision = Math.max(revision, result.revision);
       draft = await request('draft', {signal: options.signal});
       revision = draft.revision;
+      await refreshProof();
       status();
       if (action !== 'publish') await tray(pickedArea);
+    });
+  }
+
+  async function pairSend(input) {
+    return options.send('compare', {...input, revision}, async result => {
+      revision = Math.max(revision, result.revision);
+      draft = await request('draft', {signal: options.signal});
+      revision = draft.revision;
+      await refreshProof();
+      status();
     });
   }
 
@@ -105,7 +133,21 @@ export async function curator(host, options) {
     editor.textContent = '正在核对当前稿…';
     try {
       const {checklist} = await import('./checklist.js');
-      if (!signal.aborted) await checklist(editor, top.areas, signal, tray);
+      if (!signal.aborted) await checklist(editor, top.areas, signal, tray, pairView);
+    } catch (error) {
+      if (!signal.aborted) editor.textContent = error.message;
+    }
+  }
+
+  async function pairView() {
+    currentTray?.abort();
+    inspecting?.abort();
+    inspecting = new AbortController();
+    const signal = AbortSignal.any([inspecting.signal, options.signal]);
+    editor.textContent = '正在打开同题对读配对…';
+    try {
+      const {compareDesk} = await import('./compare-desk.js');
+      if (!signal.aborted) await compareDesk(editor, {signal, send: pairSend});
     } catch (error) {
       if (!signal.aborted) editor.textContent = error.message;
     }
@@ -130,6 +172,7 @@ export async function curator(host, options) {
     {'data-tray': area.id, class: 'alt'})),
   button('来信簿', registerView, {'data-intake-view': true}),
   button('检查当前工作稿', preview, {'data-preview': true}),
+  button('同题对读配对', pairView, {'data-pair-view': true}),
   button('模拟收信', async () => {
     try {
       const {letters} = await import('./letters.js');
@@ -138,6 +181,7 @@ export async function curator(host, options) {
       if (!options.signal.aborted) letterPanel.textContent = error.message;
     }
   }, {'data-contribute': true})));
+  await refreshProof();
   status();
   await tray(pickedArea);
 }

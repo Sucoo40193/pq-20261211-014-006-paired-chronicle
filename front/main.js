@@ -4,6 +4,7 @@ import {actions, button, element, heading, p} from './ui.js';
 const desk = document.getElementById('desk');
 const title = document.getElementById('issue');
 const stripList = document.getElementById('strips');
+const compareNav = document.getElementById('compareNav');
 const status = document.getElementById('announcement');
 let active;
 let visibleVolume;
@@ -21,6 +22,11 @@ function shell(volume) {
   stripList.replaceChildren(element('ol', {class: 'strips'}, ...volume.sections.map(section =>
     element('li', {class: 'frame'}, heading(3, section.title), p(section.era + ' · ' + section.count + ' 张'),
       actions(button('查看展段', () => sectionView(volume.version, section.id), {'data-section': section.id}))))));
+  compareNav.replaceChildren(volume.compares > 0
+    ? actions(button('同题对读', () => comparesView(volume.version),
+        {'data-compares': String(volume.version), class: 'alt'}),
+      p('本刊有 ' + volume.compares + ' 组跨展段同题对照，目录只列主题与题名。', {class: 'note'}))
+    : p('本刊暂无同题对读组。', {class: 'note'}));
 }
 
 async function latest() {
@@ -50,6 +56,16 @@ async function edit() {
   try {
     const {curator} = await import('./curator.js');
     if (!signal.aborted) await curator(desk, {signal, send, reopen: edit});
+  } catch (error) {
+    if (!signal.aborted) desk.textContent = error.message;
+  }
+}
+
+async function comparesView(version) {
+  const signal = replace();
+  try {
+    const {compareWall} = await import('./compare-wall.js');
+    if (!signal.aborted) await compareWall(desk, version, signal);
   } catch (error) {
     if (!signal.aborted) desk.textContent = error.message;
   }
@@ -93,11 +109,19 @@ async function library() {
   try {
     const list = await request('volumes', {signal});
     if (signal.aborted) return;
-    desk.replaceChildren(heading(2, '历次展刊'), element('ul', {class: 'picks'}, ...list.map(volume =>
-      element('li', {}, button(volume.name + ' · 第 ' + volume.version + ' 刊', () => {
-        shell(volume);
-        inform('正在浏览第 ' + volume.version + ' 刊。');
-      }, {'data-volume': volume.version, class: 'alt'})))), actions(button('查看最新一刊', () => shell(list[0]))),
+    desk.replaceChildren(heading(2, '历次展刊'), element('ul', {class: 'picks'}, ...list.map(volume => {
+      const rowActions = [
+        button(volume.name + ' · 第 ' + volume.version + ' 刊', () => {
+          shell(volume);
+          inform('正在浏览第 ' + volume.version + ' 刊。');
+        }, {'data-volume': volume.version, class: 'alt'}),
+      ];
+      if (volume.compares > 0) {
+        rowActions.push(button('同题对读', () => comparesView(volume.version),
+          {'data-compare-volume': volume.version}));
+      }
+      return element('li', {}, actions(...rowActions));
+    })), actions(button('查看最新一刊', () => shell(list[0]))),
       element('ul', {class: 'picks'}, ...list.map(volume => element('li', {},
         element('a', {href: '/api/volumes/' + volume.version + '.txt', download: true},
           '下载第 ' + volume.version + ' 刊展签')))));

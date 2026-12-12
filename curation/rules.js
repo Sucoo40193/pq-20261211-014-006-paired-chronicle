@@ -66,7 +66,8 @@ export function release(state, posts, title, version, at) {
 
 export function listOf(record) {
   const {name, version, at, from} = record;
-  return {name, version, at, from, sections: record.sections.map(({id, title, line, era, cards}) =>
+  return {name, version, at, from, compares: (record.groups ?? []).length,
+    sections: record.sections.map(({id, title, line, era, cards}) =>
     ({id, title, line, era, count: cards.length}))};
 }
 
@@ -87,5 +88,6 @@ export function publicCard(record, section, id) {
 }
 
 export function canFetchArtwork(record, key) {
-  return record.sections.some(section => section.cards.some(card => card.artwork === key));
+  return record.sections.some(section => section.cards.some(card => card.artwork === key)) ||
+    (record.groups ?? []).some(group => group.sides.some(side => side.artwork === key));
 }

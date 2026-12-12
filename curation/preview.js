@@ -1,5 +1,6 @@
 import {areas, publishedCard} from '../archives/collection.js';
 import {canDisplay, known, requireRule} from './rules.js';
+import {groupViews} from './compare.js';
 
 function position(sequence) {
   return new Map(sequence.map((entry, i) => [entry.id, {...entry, order: i + 1}]));
@@ -37,7 +38,31 @@ export function readiness(state, posts) {
       state: !current.length ? 'empty' : access.includes(false) ? 'blocked' : 'ready',
     });
   }
-  return {revision: state.revision, sections: all, ready: all.every(section => section.state === 'ready')};
+  const groups = groupViews(state, posts);
+  return {
+    revision: state.revision,
+    sections: all,
+    groups,
+    ready: all.every(section => section.state === 'ready') &&
+      groups.every(group => group.state === 'ready'),
+  };
+}
+
+function compareText(record, lines) {
+  const groups = record.groups ?? [];
+  if (!groups.length) return;
+  lines.push('', '同题对读 · 跨展段同题对照');
+  groups.forEach((group, index) => {
+    lines.push('', (index + 1) + '. 共同主题：' + group.theme);
+    lines.push('对照按语：' + group.note);
+    group.sides.forEach((side, sideIndex) => {
+      const label = sideIndex === 0 ? '甲卡' : '乙卡';
+      lines.push(label + ' · ' + side.areaTitle + '（' + side.era + '）');
+      lines.push('《' + side.title + '》 · ' + side.nickname);
+      lines.push(side.story);
+      lines.push(side.mode === 'image' ? '展签形式 · 图文' : '展签形式 · 文字');
+    });
+  });
 }
 
 export function proof(record) {
@@ -49,5 +74,6 @@ export function proof(record) {
         item.story, item.mode === 'image' ? '展签形式 · 图文' : '展签形式 · 文字');
     }
   }
+  compareText(record, lines);
   return lines.join('\n') + '\n';
 }
